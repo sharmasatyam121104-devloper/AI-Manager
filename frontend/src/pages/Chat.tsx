@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { useNavigate, useSearchParams } from "react-router";
-import { ArrowLeft, ArrowUp, Check, Copy, Sparkles } from "lucide-react";
+import { ArrowLeft, ArrowUp, Bot, Check, Copy, Sparkles } from "lucide-react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import api from "../lib/api";
 import { Button, Spinner, toast } from "../shared";
+import type { Agent } from "../interfaces/agent.interface";
 
 interface Message {
   role: "user" | "assistant";
@@ -212,6 +213,10 @@ const Chat = () => {
   const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
   const initialMessage = searchParams.get("message");
+  const agentId = searchParams.get("agentId");
+
+  const [agentCache, setAgentCache] = useState<Record<string, Agent | null>>({});
+  const [copiedId, setCopiedId] = useState(false);
 
   const [messages, setMessages] = useState<Message[]>(() =>
     initialMessage ? [{ role: "user", content: initialMessage }] : [],
@@ -220,6 +225,40 @@ const Chat = () => {
   const [loading, setLoading] = useState(() => !!initialMessage);
   const hasFetched = useRef(false);
   const bottomRef = useRef<HTMLDivElement>(null);
+
+  const agent = agentId ? (agentCache[agentId] ?? null) : null;
+  const agentLoading = agentId ? !(agentId in agentCache) : false;
+
+  useEffect(() => {
+    if (!agentId || agentId in agentCache) return;
+
+    let cancelled = false;
+
+    api
+      .get(`agent/${agentId}`)
+      .then(({ data }) => {
+        if (!cancelled) setAgentCache((prev) => ({ ...prev, [agentId]: data?.agent ?? null }));
+      })
+      .catch((error) => {
+        console.error("Error fetching agent:", error);
+        if (!cancelled) setAgentCache((prev) => ({ ...prev, [agentId]: null }));
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [agentId, agentCache]);
+
+  const handleCopyId = () => {
+    if (!agentId) return;
+    navigator.clipboard.writeText(agentId);
+    setCopiedId(true);
+    setTimeout(() => setCopiedId(false), 1500);
+  };
+
+  const agentName = agentId
+    ? agent?.name || (agentLoading ? "Loading..." : "Agent")
+    : "Automata AI";
 
   const sendMessage = useCallback(
     async (text: string) => {
@@ -257,7 +296,7 @@ const Chat = () => {
   useEffect(() => {
     if (hasFetched.current || !initialMessage) return;
     hasFetched.current = true;
-    setSearchParams({}, { replace: true });
+    setSearchParams(agentId ? { agentId } : {}, { replace: true });
 
     (async () => {
       try {
@@ -281,7 +320,7 @@ const Chat = () => {
         setLoading(false);
       }
     })();
-  }, [initialMessage, setSearchParams]);
+  }, [initialMessage, agentId, setSearchParams]);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -297,22 +336,43 @@ const Chat = () => {
       {/* Header */}
       <header className="sticky top-0 z-50 border-b border-white/8 bg-black/80 backdrop-blur-xl">
         <div className="mx-auto flex h-16 max-w-3xl items-center justify-between px-5 sm:px-8">
-          <div className="flex items-center gap-3">
+          <div className="flex min-w-0 items-center gap-3">
             <Button
               variant="ghost"
               size="icon-sm"
-              onClick={() => navigate("/")}
-              aria-label="Back to home"
+              onClick={() => navigate(agentId ? "/agents" : "/")}
+              aria-label="Back"
             >
               <ArrowLeft size={18} />
             </Button>
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-white text-black">
-              <Sparkles size={21} strokeWidth={2.2} />
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white text-black">
+              {agentId ? <Bot size={21} strokeWidth={2.2} /> : <Sparkles size={21} strokeWidth={2.2} />}
             </div>
-            <span className="text-lg font-semibold tracking-tight">
-              Automata
-              <span className="text-zinc-500"> AI</span>
-            </span>
+            {agentId ? (
+              <div className="min-w-0">
+                <div className="truncate text-lg font-semibold tracking-tight text-white">
+                  {agentName}
+                </div>
+                <button
+                  type="button"
+                  onClick={handleCopyId}
+                  title="Copy agent ID"
+                  className="flex max-w-full items-center gap-1 font-mono text-[11px] leading-4 text-zinc-500 transition hover:text-zinc-300"
+                >
+                  <span className="truncate">{agentId}</span>
+                  {copiedId ? (
+                    <Check size={12} strokeWidth={2} className="shrink-0 text-emerald-400" />
+                  ) : (
+                    <Copy size={12} strokeWidth={1.8} className="shrink-0" />
+                  )}
+                </button>
+              </div>
+            ) : (
+              <span className="text-lg font-semibold tracking-tight">
+                Automata
+                <span className="text-zinc-500"> AI</span>
+              </span>
+            )}
           </div>
           <span className="text-xs text-zinc-600">Not saved — refresh clears chat</span>
         </div>
@@ -364,7 +424,7 @@ const Chat = () => {
           <input
             value={input}
             onChange={(e) => setInput(e.target.value)}
-            placeholder="Message Automata AI..."
+            placeholder={`Message ${agentName}...`}
             aria-label="Message"
             disabled={loading}
             className="h-11 w-full min-w-0 rounded-2xl border border-white/10 bg-white/5 px-5 text-sm text-white outline-none transition placeholder:text-zinc-500 focus:border-white/25 disabled:opacity-60"

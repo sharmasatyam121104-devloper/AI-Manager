@@ -16,29 +16,7 @@ import {
   toast,
 } from "../shared";
 import type { AgentFormData } from "../interfaces/agent.interface";
-
-const availableTools = [
-  {
-    id: "calculator",
-    name: "Calculator",
-    description: "Perform mathematical calculations",
-  },
-  {
-    id: "web.search",
-    name: "Web Search",
-    description: "Search for information on the web",
-  },
-  {
-    id: "gmail.read",
-    name: "Read Emails",
-    description: "Read and summarize emails",
-  },
-  {
-    id: "gmail.send",
-    name: "Send Emails",
-    description: "Draft and send emails",
-  },
-];
+import { availableTools } from "../constants/tools";
 
 const initialForm: AgentFormData = {
   name: "",

@@ -6,6 +6,7 @@ import remarkGfm from "remark-gfm";
 import api from "../lib/api";
 import { Button, Spinner, toast } from "../shared";
 import type { Agent } from "../interfaces/agent.interface";
+import { toolLabel } from "../constants/tools";
 
 interface Message {
   role: "user" | "assistant";
@@ -43,15 +44,6 @@ const CODE_LANGUAGE_LABELS: Record<string, string> = {
   toml: "TOML",
   xml: "XML",
 };
-
-const TOOL_LABELS: Record<string, string> = {
-  calculator: "Calculator",
-  "web.search": "Web Search",
-  "gmail.read": "Read Emails",
-  "gmail.send": "Send Emails",
-};
-
-const toolLabel = (tool: string) => TOOL_LABELS[tool] ?? tool;
 
 const CodeBlock = ({ value, language }: { value: string; language?: string }) => {
   const [copied, setCopied] = useState(false);

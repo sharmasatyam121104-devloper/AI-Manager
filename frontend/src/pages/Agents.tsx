@@ -8,9 +8,11 @@ import {
   Trash2,
   ArrowLeft,
   Sparkles,
+  Wrench,
 } from "lucide-react";
 import type { Agent } from "../interfaces/agent.interface";
-import {  toast } from "../shared";
+import { Button, Checkbox, Modal, toast } from "../shared";
+import { availableTools, toolLabel } from "../constants/tools";
 import api from "../lib/api";
 import { CgSpinner } from "react-icons/cg";
 
@@ -22,6 +24,10 @@ const Agents = () => {
   const [agents, setAgents] = useState<Agent[] | null>(null);
   const [search, setSearch] = useState("");
   const [deleteLoading, setDeleteLoading] = useState(false);
+
+  const [toolsTarget, setToolsTarget] = useState<Agent | null>(null);
+  const [selectedTools, setSelectedTools] = useState<string[]>([]);
+  const [toolsSaving, setToolsSaving] = useState(false);
 
   const filteredAgents = agents?.filter((agent) =>
     agent.name.toLowerCase().includes(search.toLowerCase())
@@ -62,6 +68,57 @@ const Agents = () => {
 
   const handleUseAgent = (agentId: string) => {
     navigate(`/chat?agentId=${agentId}`);
+  };
+
+  const openToolsModal = (agent: Agent) => {
+    setToolsTarget(agent);
+    setSelectedTools(agent.tools);
+  };
+
+  const toggleTool = (toolId: string, checked: boolean) => {
+    setSelectedTools((prev) =>
+      checked ? [...prev, toolId] : prev.filter((id) => id !== toolId),
+    );
+  };
+
+  const updateAgentTools = async (id: string, tools: string[]) => {
+    const { data } = await api.patch(`agent/${id}`, { tools });
+    return data;
+  };
+
+  const handleUpdateTools = async () => {
+    if (!toolsTarget) return;
+
+    try {
+      setToolsSaving(true);
+      const data = await updateAgentTools(toolsTarget._id, selectedTools);
+      setAgents(
+        (prev) =>
+          prev?.map((agent) =>
+            agent._id === toolsTarget._id
+              ? { ...agent, tools: selectedTools }
+              : agent,
+          ) ?? null,
+      );
+      toast.add({
+        title: "Tools Updated",
+        description: data?.message || "Agent tools updated successfully.",
+        type: "success",
+      });
+      setToolsTarget(null);
+    } catch (error) {
+      toast.add({
+        title: "Update Failed",
+        description:
+          error instanceof Error
+            ? error.message
+            : "Failed to update tools. Please try again.",
+        type: "error",
+      });
+      console.error("Update Tools Error:", error);
+    } finally {
+      setToolsSaving(false);
+    }
   };
 
   useEffect(() => {
@@ -211,15 +268,29 @@ const Agents = () => {
                 </div>
 
                 {/* Tools */}
-                <div className="flex flex-wrap gap-2 mb-5">
-                  {agent.tools.map((tool) => (
-                    <span
-                      key={tool}
-                      className="text-[11px] text-zinc-400 bg-white/4 border border-white/4 rounded-md px-2 py-1"
-                    >
-                      {tool}
-                    </span>
-                  ))}
+                <div className="mb-5">
+                  <div className="flex flex-wrap gap-2 mb-2.5">
+                    {agent.tools.length > 0 ? (
+                      agent.tools.map((tool) => (
+                        <span
+                          key={tool}
+                          className="text-[11px] text-zinc-400 bg-white/4 border border-white/4 rounded-md px-2 py-1"
+                        >
+                          {toolLabel(tool)}
+                        </span>
+                      ))
+                    ) : (
+                      <span className="text-[11px] text-zinc-600">No tools</span>
+                    )}
+                  </div>
+
+                  <button
+                    onClick={() => openToolsModal(agent)}
+                    className="flex items-center gap-1.5 text-[12px] font-medium text-zinc-400 hover:text-violet-400 transition-colors"
+                  >
+                    <Wrench size={13} />
+                    Update tools
+                  </button>
                 </div>
 
                 {/* Use Agent */}
@@ -265,6 +336,53 @@ const Agents = () => {
         )}
 
       </main>
+
+      {/* Update Tools Modal */}
+      <Modal
+        open={!!toolsTarget}
+        onClose={() => setToolsTarget(null)}
+        title="Update tools"
+        description={
+          toolsTarget
+            ? `Choose the tools "${toolsTarget.name}" can access.`
+            : undefined
+        }
+        size="sm"
+        footer={
+          <div className="flex justify-end gap-2">
+            <Button
+              variant="ghost"
+              onClick={() => setToolsTarget(null)}
+              disabled={toolsSaving}
+            >
+              Cancel
+            </Button>
+            <Button
+              onClick={handleUpdateTools}
+              loading={toolsSaving}
+              disabled={selectedTools.length === 0}
+            >
+              Save tools
+            </Button>
+          </div>
+        }
+      >
+        <div className="space-y-3">
+          {availableTools.map((tool) => (
+            <Checkbox
+              key={tool.id}
+              label={tool.name}
+              description={tool.description}
+              checked={selectedTools.includes(tool.id)}
+              onChange={(event) => toggleTool(tool.id, event.target.checked)}
+              disabled={toolsSaving}
+            />
+          ))}
+          {selectedTools.length === 0 && (
+            <p className="text-xs text-zinc-500">Select at least one tool.</p>
+          )}
+        </div>
+      </Modal>
     </div>
   );
 };

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { useNavigate, useSearchParams } from "react-router";
-import { ArrowLeft, ArrowUp, Bot, Check, Copy, Sparkles } from "lucide-react";
+import { ArrowLeft, ArrowUp, Bot, Check, Copy, Sparkles, Wrench } from "lucide-react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import api from "../lib/api";
@@ -43,6 +43,15 @@ const CODE_LANGUAGE_LABELS: Record<string, string> = {
   toml: "TOML",
   xml: "XML",
 };
+
+const TOOL_LABELS: Record<string, string> = {
+  calculator: "Calculator",
+  "web.search": "Web Search",
+  "gmail.read": "Read Emails",
+  "gmail.send": "Send Emails",
+};
+
+const toolLabel = (tool: string) => TOOL_LABELS[tool] ?? tool;
 
 const CodeBlock = ({ value, language }: { value: string; language?: string }) => {
   const [copied, setCopied] = useState(false);
@@ -253,12 +262,15 @@ const Chat = () => {
     if (!agentId) return;
     navigator.clipboard.writeText(agentId);
     setCopiedId(true);
+    toast.add({ title: "Agent ID copied", type: "success" });
     setTimeout(() => setCopiedId(false), 1500);
   };
 
   const agentName = agentId
     ? agent?.name || (agentLoading ? "Loading..." : "Agent")
     : "Automata AI";
+
+  const agentTools = agent?.tools ?? [];
 
   const sendMessage = useCallback(
     async (text: string) => {
@@ -349,23 +361,8 @@ const Chat = () => {
               {agentId ? <Bot size={21} strokeWidth={2.2} /> : <Sparkles size={21} strokeWidth={2.2} />}
             </div>
             {agentId ? (
-              <div className="min-w-0">
-                <div className="truncate text-lg font-semibold tracking-tight text-white">
-                  {agentName}
-                </div>
-                <button
-                  type="button"
-                  onClick={handleCopyId}
-                  title="Copy agent ID"
-                  className="flex max-w-full items-center gap-1 font-mono text-[11px] leading-4 text-zinc-500 transition hover:text-zinc-300"
-                >
-                  <span className="truncate">{agentId}</span>
-                  {copiedId ? (
-                    <Check size={12} strokeWidth={2} className="shrink-0 text-emerald-400" />
-                  ) : (
-                    <Copy size={12} strokeWidth={1.8} className="shrink-0" />
-                  )}
-                </button>
+              <div className="min-w-0 truncate text-lg font-semibold tracking-tight text-white">
+                {agentName}
               </div>
             ) : (
               <span className="text-lg font-semibold tracking-tight">
@@ -374,8 +371,53 @@ const Chat = () => {
               </span>
             )}
           </div>
-          <span className="text-xs text-zinc-600">Not saved — refresh clears chat</span>
+          {agentId ? (
+            <button
+              type="button"
+              onClick={handleCopyId}
+              title="Copy agent ID"
+              className="flex shrink-0 items-center gap-1.5 rounded-lg border border-white/10 bg-white/5 px-2.5 py-1.5 text-xs text-zinc-400 transition hover:border-white/25 hover:text-white"
+            >
+              {copiedId ? (
+                <>
+                  <Check size={13} strokeWidth={2} className="text-emerald-400" />
+                  <span>Copied</span>
+                </>
+              ) : (
+                <>
+                  <Copy size={13} strokeWidth={1.8} />
+                  <span>Copy ID</span>
+                </>
+              )}
+            </button>
+          ) : (
+            <span className="text-xs text-zinc-600">Not saved — refresh clears chat</span>
+          )}
         </div>
+        {agentId && (
+          <div className="border-t border-white/5">
+            <div className="mx-auto flex max-w-3xl flex-wrap items-center gap-x-2 gap-y-1.5 px-5 py-2 sm:px-8">
+              <span className="flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-wide text-zinc-600">
+                <Wrench size={12} strokeWidth={2} />
+                Tools
+              </span>
+              {agentLoading ? (
+                <span className="text-[11px] text-zinc-600">Loading...</span>
+              ) : agentTools.length > 0 ? (
+                agentTools.map((tool) => (
+                  <span
+                    key={tool}
+                    className="rounded-md border border-white/8 bg-white/4 px-2 py-0.5 text-[11px] text-zinc-400"
+                  >
+                    {toolLabel(tool)}
+                  </span>
+                ))
+              ) : (
+                <span className="text-[11px] text-zinc-600">No tools</span>
+              )}
+            </div>
+          </div>
+        )}
       </header>
 
       {/* Messages */}

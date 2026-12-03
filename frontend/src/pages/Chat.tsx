@@ -274,7 +274,9 @@ const Chat = () => {
       setInput("");
 
       try {
-        const { data } = await api.post("chat", { message: trimmed });
+        const { data } = agentId
+          ? await api.post("chat/agent", { message: trimmed, agentId }, { timeout: 120000 })
+          : await api.post("chat", { message: trimmed }, { timeout: 120000 });
         setMessages((prev) => [
           ...prev,
           {
@@ -294,7 +296,7 @@ const Chat = () => {
         setLoading(false);
       }
     },
-    [loading],
+    [loading, agentId],
   );
 
   useEffect(() => {
@@ -304,7 +306,9 @@ const Chat = () => {
 
     (async () => {
       try {
-        const { data } = await api.post("chat", { message: initialMessage });
+        const { data } = agentId
+          ? await api.post("chat/agent", { message: initialMessage, agentId }, { timeout: 120000 })
+          : await api.post("chat", { message: initialMessage }, { timeout: 120000 });
         setMessages((prev) => [
           ...prev,
           {

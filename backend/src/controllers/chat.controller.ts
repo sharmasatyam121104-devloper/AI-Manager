@@ -95,12 +95,17 @@ export const agentChat = async (req: Request, res: Response) => {
             });
         }
 
-        const result = await graph.invoke({
-            messages:[
-                new HumanMessage(message)
-            ]},
+        const result = await graph.invoke(
             {
-                configurable: {thread_id: `${threadId}:${agentId}`}
+                messages: [
+                    new HumanMessage(message)
+                ]
+            },
+            {
+                configurable: {
+                    thread_id: `${threadId}:${agentId}`
+                },
+                recursionLimit: 5
             }
         );
 

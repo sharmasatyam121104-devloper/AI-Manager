@@ -11,6 +11,8 @@ import { MongoDBSaver } from "@langchain/langgraph-checkpoint-mongodb";
 import { ToolNode, toolsCondition } from "@langchain/langgraph/prebuilt";
 import { getMcpTools } from "../mcp/langMcpAdaptor";
 import { SystemMessage } from "@langchain/core/messages";
+import { DynamicStructuredTool } from "@langchain/core/tools";
+import z from "zod";
 
 
 const client = new MongoClient(
@@ -29,12 +31,40 @@ const llm = new ChatGroq({
     maxTokens: 2000,
 });
 
+const findTool = (tools: any[], toolNames: string[]) => {
+    return tools.find((tool) => toolNames.includes(tool.name));
+}
+
 export const createAgentGraph = async (agent: any, userId: string) => {
 
     const mcpTools = await getMcpTools();
-    console.log("MCP Tools fetched for agent graph:", mcpTools.map(tool => tool.name).join(", "));
 
-    const llmWithTools = llm.bindTools(mcpTools);
+    const webSearchTool = findTool(mcpTools, ["autoMata_web_search", "web_search"]);
+    const finalTools = []
+    if (webSearchTool) {
+        finalTools.push(
+            new DynamicStructuredTool({
+                name: webSearchTool.name || "web_search",
+                description: webSearchTool.description || "Search the web for information.", 
+                schema: z.object({
+                    query: z.string().describe("The search query."),
+                }),
+                func: async (input: any) => {
+                    try {
+                        const result = await webSearchTool.invoke(input);
+                        console.log("Web search result:", result);
+                        return result;
+                    } catch (error) {
+                        console.error("Error occurred while invoking web search tool:", error);
+                        throw error;
+                    }
+                }
+            })
+        );
+
+    }
+
+    const llmWithTools = llm.bindTools(finalTools);
 
     const currentDateTime = new Date().toLocaleString("en-In", {
         timeZone: "Asia/Kolkata",
@@ -137,6 +167,13 @@ export const createAgentGraph = async (agent: any, userId: string) => {
 
     Remember: Your job is not just to answer, but to GET WORK DONE with minimum questions.
     `;
+
+    const aprovalTools = new Set([
+        "send_email",
+        "create_calendar_event",
+        "update_calendar_event",
+        "update_instagram_post",
+    ])
     
     const chatNode = async (state: typeof MessagesAnnotation.State) => {
         const response = await llmWithTools.invoke([
@@ -149,7 +186,30 @@ export const createAgentGraph = async (agent: any, userId: string) => {
         };
     };
 
-    const toolNode = new ToolNode(mcpTools);
+    const toolNode = new ToolNode(finalTools);
+
+    const actionAprovalNode = async () => {
+
+    }
+
+    const routeAfterChat = (state: any)=>{
+        const message = state.messages || [];
+
+        const lastMessage = message[message.length - 1];
+        if(lastMessage.tool_call?.length == 0 ){
+            return "__end__";
+        }
+
+        const requiresApproval = lastMessage.tool_call.some((toolCall: any) => {
+            return aprovalTools.has(toolCall.tool_name);
+        });
+
+        return requiresApproval ? "actionAprovalNode" : "tools";
+    }
+
+    const routeAfterAproval = ()=>{
+
+    }
 
     const workflow = new StateGraph(MessagesAnnotation)
         .addNode("chatNode", chatNode)
